@@ -260,6 +260,16 @@ python -m calorie_buddy.demo
 - Menu names must match the Korean names in `data/food_db.csv` (for example, `떡볶이`, `김밥`).
 - Logs are stored in `live/meals.json` (gitignored).
 
+**Optional: meal-logging reminder** — no server change; it only opens the `/log` Shortcut at set times.
+The agent still speaks only at the daily check, so this reminds you to log; it does not judge your meals.
+
+1. Shortcuts → **Automation** → **+** → **Time of Day** → for example, 13:00, Daily
+2. Choose **Run After Confirmation**: a notification asks whether to run it; tap it to open the input box,
+   or ignore it and nothing is logged. (**Run Immediately** may not work well with a Shortcut that asks
+   for input; this was not tested on a real iPhone.)
+3. Pick the `/log` Shortcut (for example, "What I Ate")
+4. Repeat for dinner (for example, 20:00). Turn the automation off whenever you do not want reminders.
+
 **Daily check (`/check`)** — run it from **Automation → Time of Day → 17:00, Daily, Run Immediately**.
 
 - **Get Contents of URL** `http://<laptop IP>:8000/check`, POST, JSON `case` = one of the values
