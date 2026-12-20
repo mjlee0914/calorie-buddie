@@ -2,6 +2,7 @@
 
 - POST /log   : 단축어(Siri '먹은 거' 등)가 보낸 문장을 메뉴로 나눠 내 기록 파일에 조용히 저장한다.
                 DB에 없거나 양을 모르는 메뉴가 있을 때만 body에 한 줄을 넣는다(단축어가 알림으로 띄움).
+- GET /menus/frequent : 내 기록에서 자주 먹은 '메뉴 양' 목록. 단축어가 목록에서 고른 항목을 /log 로 보낸다.
 - POST /check : 점검 시각에 단축어 자동화가 부른다. 에이전트가 알림을 고르면 title/body를, 침묵이면 빈 body를
                 돌려준다. case="live"는 내 기록 파일로, 나머지 case는 예제 시나리오를 가상 재생해서 점검한다.
 
@@ -108,6 +109,15 @@ def log(req: LogRequest, x_caloriebuddy_token: str | None = Header(default=None)
     if r["needs_check"]:
         body = f"{', '.join(r['needs_check'])}: kcal을 몰라서 미확인으로 기록했어. 메뉴 이름이나 양을 확인해줘"
     return {**r, "body": body}
+
+
+@app.get("/menus/frequent")
+def menus_frequent(limit: int = 15, x_caloriebuddy_token: str | None = Header(default=None)) -> dict:
+    _require_token(x_caloriebuddy_token)
+    with _store_lock:
+        store = MealStore.load(_store_path())
+    items = textlog.frequent_items(store, max(1, min(limit, 50)))
+    return {"items": items, "count": len(items)}
 
 
 @app.post("/check")

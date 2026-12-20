@@ -3,9 +3,10 @@
 '떡볶이 김치 만두'처럼 메뉴 이름을 띄어쓰기나 쉼표로 나열하면 메뉴별로 나눠 DB kcal을 붙인다.
 아이폰 단축어(Siri '먹은 거' 등)가 POST /log 로 보내는 문장을 처리한다.
 
-- 두 단어 메뉴('닭가슴살 샐러드')는 긴 이름부터 맞춘다.
+- 두 단어 메뉴('닭가슴살 샐러드')는 긴 이름부터 맞춘다. 괄호 메모는 무시하고, 메뉴 뒤의 '~맛'은 그 메뉴의 맛으로 붙인다.
 - 메뉴 뒤의 양 표현을 읽는다: DB의 양 그대로('반 인분'), 숫자+단위('김밥 2줄', '치킨 한 마리' → 같은 단위로 비례),
-  숫자만('떡볶이 2', '떡볶이 반' → 기본 양의 배수). DB에 없는 단위('김밥 2개')는 추측하지 않고 kcal 미확인.
+  숫자만('떡볶이 2', '떡볶이 반' → 기본 양의 배수). DB에 인분이 없는 메뉴의 'N인분'은 기본 1회분('공깃밥 1인분' → 1공기).
+  DB에 없는 단위('김밥 2개')는 추측하지 않고 kcal 미확인.
 - 양 표현이 없으면 1인분 기준: DB에 '1인분'이 있으면 그것, 양이 하나뿐이면 그것, 아니면 미확인.
 - DB에 없는 메뉴는 kcal 미확인(None)으로 저장한다. 0kcal로 계산하지 않고 확인할 항목으로 돌려준다.
 - 같은 문장을 같은 분(minute)에 다시 보내면(Siri 중복 실행 등) 기록이 늘지 않는다.
@@ -39,7 +40,8 @@ _NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True)) 
 _AMOUNT = re.compile(rf"^{_NUM}(\D.*)?$")
 MAX_AMOUNT_WORDS = 2
 # 양 단위. 이 단위일 때만 양 표현으로 본다('반찬', '두부', '세트'를 '반/두/세 + 단위'로 읽지 않게).
-UNITS = {"인분", "줄", "개", "봉지", "그릇", "접시", "조각", "공기", "잔", "마리", "캔", "병", "컵", "장", "판"}
+UNITS = {"인분", "줄", "개", "봉지", "그릇", "접시", "조각", "공기", "잔", "마리", "캔", "병", "컵", "장", "판", "팩", "알"}
+_NOTE = re.compile(r"\([^)]*\)")  # 괄호 메모('(점심/저녁 나눠서)')는 메뉴·양을 읽을 때 무시한다(원문은 그대로 저장)
 
 
 def _num(s: str) -> float:
@@ -93,6 +95,11 @@ def parse_amount(db: dict[tuple[str, str], int], name: str, words: list[str]) ->
         b, u = _unit_of(p)
         if u == unit:
             bases.append((b != 1, p, b))
+    if not bases and unit == "인분":  # '공깃밥 1인분': DB에 인분이 없으면 기본 1회분(1공기, 1줄)으로 읽는다
+        base = default_portion(db, name)
+        if base is not None and _unit_of(base)[0] == 1:
+            unit = _unit_of(base)[1]
+            bases = [(False, base, 1)]
     if not bases:  # 이 메뉴에 없는 단위: 말한 양은 남기고 kcal은 미확인
         return {"portion": " ".join(words), "kcal": None, "base_portion": None, "quantity": n}
     _, p, b = min(bases)
@@ -101,8 +108,8 @@ def parse_amount(db: dict[tuple[str, str], int], name: str, words: list[str]) ->
 
 
 def parse_items(db: dict[tuple[str, str], int], text: str) -> list[dict[str, Any]]:
-    tokens = [t for t in _SPLIT.split(text.strip()) if t]
     names = {n for (n, _) in db}
+    tokens = [t for t in _SPLIT.split(_NOTE.sub(" ", text).strip()) if t]
     items: list[dict[str, Any]] = []
     i = 0
     while i < len(tokens):
@@ -122,6 +129,10 @@ def parse_items(db: dict[tuple[str, str], int], text: str) -> list[dict[str, Any
             if amount is not None:
                 i += k
                 break
+        flavor = None
+        if i < len(tokens) and len(tokens[i]) > 1 and tokens[i].endswith("맛"):  # '포카칩 황치즈맛': 앞 메뉴의 맛
+            flavor = tokens[i]
+            i += 1
         if amount is not None:
             item = {"name": name, "portion": amount["portion"], "kcal": amount["kcal"]}
             if amount["base_portion"] and amount["quantity"] != 1:
@@ -129,6 +140,8 @@ def parse_items(db: dict[tuple[str, str], int], text: str) -> list[dict[str, Any
         else:
             portion = default_portion(db, name) if known else None
             item = {"name": name, "portion": portion, "kcal": rules.lookup_kcal(db, name, portion)}
+        if flavor:
+            item["flavor"] = flavor
         if item["kcal"] is not None:
             item["status"] = "confirmed"
         else:
@@ -160,3 +173,24 @@ def log_text(store: MealStore, db: dict[tuple[str, str], int], text: str, date: 
         "items": items,
         "needs_check": [i["name"] for i in items if i["kcal"] is None],
     }
+
+
+def frequent_items(store: MealStore, limit: int = 15) -> list[str]:
+    """자주 먹은 '메뉴 양 [맛]'을 많이 먹은 순(같으면 최근 순)으로. 단축어 '목록에서 선택'에 띄우고,
+    고른 항목을 그대로 /log 에 보내면 parse_items가 같은 메뉴·양으로 다시 읽는다. kcal을 모르는 항목은 뺀다."""
+    stats: dict[str, list] = {}  # label -> [횟수, 마지막으로 먹은 시각]
+    for m in store.meals:
+        when = f"{m['date']} {m['time']}"
+        for i in m["items"]:
+            if i.get("kcal") is None or not i.get("portion") or "×" in i["portion"]:
+                continue
+            label = " ".join(x for x in (i["name"], i["portion"], i.get("flavor")) if x)
+            s = stats.setdefault(label, [0, ""])
+            s[0] += 1
+            s[1] = max(s[1], when)
+    # 정렬은 안정적(stable)이라 뒤 기준부터 정렬하면 앞 기준이 우선한다: 횟수 > 최근 > 이름
+    ranked = sorted(stats.items(), key=lambda kv: kv[0])
+    ranked.sort(key=lambda kv: kv[1][1], reverse=True)
+    ranked.sort(key=lambda kv: kv[1][0], reverse=True)
+    return [label for label, _ in ranked[:limit]]
+

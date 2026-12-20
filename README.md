@@ -165,11 +165,13 @@ The agent built with `create_deep_agent` calls these tools itself
   and the question is asked only once
 - Text logs: menus are split by spaces or commas (two-word menus first). An amount after a menu is read
   (`떡볶이 반 인분`, `김밥 2줄`, `치킨 한 마리`, `떡볶이 2`) and scaled from the same unit in the database;
-  without one, a menu counts as one serving. A unit the database does not have (`김밥 2개`) or an
+  without one, a menu counts as one serving. `N인분` on a menu with no 인분 in the database means its
+  default serving (`공깃밥 1인분` = 1공기). A unit the database does not have (`김밥 2개`) or an
   ambiguous bare number (`치킨 2`) is not guessed: kcal stays unknown. Unknown menus keep unknown kcal;
-  the same text in the same minute is saved once
+  the same text in the same minute is saved once. Notes in parentheses are ignored, and a word ending in
+  `맛` after a menu is kept as its flavor (`포카칩 황치즈맛`)
 - Wording review: rejects blaming language and strong restrictions such as fasting or forbidding food
-- Dinner menus: single dishes up to one meal's share (goal ÷ 3), no sides or drinks, nothing already eaten today.
+- Dinner menus: single dishes up to one meal's share (goal ÷ 3), no sides, drinks, or snacks, nothing already eaten today.
   One per slot (eaten before / diet / tasty, from the `style` column of `food_db.csv`), no repeats across slots,
   picked with the date as the random seed (same day, same result; a new day, new dishes). A slot with no
   fitting dish is left empty
@@ -221,7 +223,7 @@ the wording and the minimum threshold and passes the agent's decision through un
 
 ```sh
 python -m calorie_buddy.demo          # Replay 5 cases with example data; records go to runs/<time>/
-python -m pytest -q                   # 57 tests (always offline, never calls an API)
+python -m pytest -q                   # 62 tests (always offline, never calls an API)
 ```
 
 Without a model setting, the app uses an **offline stub model (not a real LLM)**, so judges can
@@ -263,6 +265,15 @@ python -m calorie_buddy.demo
 - Menu names must match the Korean names in `data/food_db.csv` (for example, `떡볶이`, `김밥`). Amounts can
   follow a menu: `떡볶이 반 인분 순대`, `김밥 2줄`, `만두 두 인분`, `피자 4조각`.
 - Logs are stored in `live/meals.json` (gitignored).
+
+**Log from frequent menus (`/menus/frequent`)** — tap instead of typing for meals you have logged before.
+
+- **Get Contents of URL** `http://<laptop IP>:8000/menus/frequent` (GET) → **Get Dictionary Value** `items` →
+  **Choose from List** (Select Multiple) → **Combine Text** with `, ` → **Get Contents of URL**
+  `http://<laptop IP>:8000/log`, POST, JSON `text` = Combined Text
+- The list comes from my own logs: menu + amount (+ flavor), most often first, then most recent
+  (for example, `황태국 1인분`, `포카칩 1봉지 황치즈맛`). Items with unknown kcal are left out. Each item is
+  written so `/log` reads it back as the same menu and amount.
 
 **Optional: meal-logging reminder** — no server change; it only opens the `/log` Shortcut at set times.
 The agent still speaks only at the daily check, so this reminds you to log; it does not judge your meals.
@@ -342,7 +353,7 @@ reason, and card**. Rejected drafts keep `injected: true` and the model's origin
 - [x] Portion words and quantities in text logs (for example, `반 인분`, `2줄`, `두 인분`)
 - [ ] Photo logging with a vision model
 - [ ] Health app intake through Shortcuts (writes only after user approval)
-- [ ] Korean MFDS food nutrition database instead of 26 example entries
+- [ ] Korean MFDS food nutrition database instead of 33 example entries
 - [ ] Calendar-aware checks (for example, a dinner appointment)
 
 See the [open issues](https://github.com/mjlee0914/calorie-buddie/issues) for more.
@@ -358,7 +369,7 @@ See the [open issues](https://github.com/mjlee0914/calorie-buddie/issues) for mo
   bytes; their recognition results are written in the scenarios.
 - Text logging understands menu names followed by simple amounts (numbers 1–5 in Korean words or digits,
   `반`, and units such as 인분/줄/개/봉지/조각/마리). Free sentences like "떡볶이를 조금 먹었어" are not
-  understood, and only the 26 entries in `food_db.csv` get kcal (approximate example values).
+  understood, and only the 33 entries in `food_db.csv` get kcal (approximate example values).
 - The laptop must be on and reachable from the phone (same Wi-Fi). The connection is plain HTTP on
   the local network, protected only by a shared token. Logs are stored in a local JSON file.
 - Pattern thresholds (for example, over the threshold on 3 of the last 4 days) come from the
@@ -380,12 +391,12 @@ calorie_buddy/
   store.py       Meal-record storage (memory or JSON file)
   replay.py      Virtual event replay (+ LangSmith spans per case/event)
   notify.py      Review card → notification title/body
-  server.py      FastAPI server for iPhone Shortcuts (/health, /log, /check)
+  server.py      FastAPI server for iPhone Shortcuts (/health, /log, /menus/frequent, /check)
   stub_model.py  Offline stub model (not a real LLM)
   demo.py        One-command demo
 data/            Example data (preferences, scenarios, food database, placeholder photos)
 runs/20261220-193313/  Real-model run records (openai:gpt-6-luna), one JSONL per case
-tests/           57 pytest tests
+tests/           62 pytest tests
 live/            My own meal logs from /log (gitignored)
 .env.example     Environment variables (no values)
 ```

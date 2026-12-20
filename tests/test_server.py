@@ -112,3 +112,11 @@ def test_live_check_is_silent_after_one_heavy_day(live):
 def test_live_check_rejects_bad_time(live):
     client, _ = live
     assert client.post("/check", headers=H, json={"case": "live", "at": "nope"}).status_code == 422
+
+
+def test_frequent_menus_need_token_and_come_from_my_log(client, monkeypatch, tmp_path):
+    monkeypatch.setenv("CALORIE_BUDDY_STORE", str(tmp_path / "meals.json"))
+    assert client.get("/menus/frequent").status_code == 401
+    assert client.get("/menus/frequent", headers=H).json() == {"items": [], "count": 0}
+    client.post("/log", json={"text": "김밥 2줄", "at": "2027-02-01T12:30"}, headers=H)
+    assert client.get("/menus/frequent", headers=H).json()["items"] == ["김밥 2줄"]

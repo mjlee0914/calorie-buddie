@@ -70,7 +70,7 @@ def _one(text):
 def test_db_portion_words_are_used_as_is():
     assert _one("떡볶이 반 인분 순대") == [("떡볶이", "반 인분", 240, "confirmed"), ("순대", "1인분", 320, "confirmed")]
     assert _one("불닭볶음면 반 봉지") == [("불닭볶음면", "반 봉지", 265, "confirmed")]
-    assert _one("만두 한 봉지(냉동)") == [("만두", "한 봉지(냉동)", 1100, "confirmed")]
+    assert _one("만두 한 봉지(냉동)") == [("만두", "1봉지", 1100, "confirmed")]  # 괄호 메모는 무시하고 같은 kcal
 
 
 def test_number_and_unit_scale_from_same_unit_in_db():
@@ -109,3 +109,42 @@ def test_scaled_amount_is_counted_in_daily_total(tmp_path):
     prefs = {"target_kcal": 1800, "over_threshold_pct": 15, "floor_pct": 70}
     s = rules.daily_summary(store, prefs, "2027-02-01", "17:00", 1)
     assert s["today_partial"]["known_kcal"] == 900 + 240
+
+
+def test_servings_word_means_default_portion_when_db_has_no_servings_unit():
+    assert _one("공깃밥 1인분") == [("공깃밥", "1공기", 300, "confirmed")]
+    assert _one("공깃밥 2인분") == [("공깃밥", "2공기", 600, "confirmed")]
+    assert _one("김밥 1인분") == [("김밥", "1줄", 450, "confirmed")]
+    assert _one("치킨 1인분") == [("치킨", "1인분", None, "unconfirmed")]  # 기본 양이 반 마리라 1인분이 갈림
+
+
+def test_snacks_are_logged_but_never_suggested_for_dinner():
+    assert _one("포카칩 반 봉지 리츠 3개") == [("포카칩", "반 봉지", 180, "confirmed"), ("리츠", "3개", 48, "confirmed")]
+    assert _one("리츠") == [("리츠", None, None, "unconfirmed")]  # 1개/1팩 중 무엇인지 모름
+    info = rules.load_food_info()
+    out = rules.pick_menus(DB, info, set(), set(), 0, 600, 600, seed=1)
+    assert not {o["name"] for o in out["options"]} & {"리츠", "포카칩", "병아리콩", "황태국"}
+
+
+
+def test_notes_in_parentheses_flavors_and_small_units():
+    s = "리츠 3조각 공깃밥 1인분 황태국 2인분(점심/저녁 나눠서) 피자 1조각 병아리콩 10알 포카칩 황치즈맛"
+    items = textlog.parse_items(DB, s)
+    assert [(i["name"], i["portion"], i["kcal"]) for i in items] == [
+        ("리츠", "3조각", 48), ("공깃밥", "1공기", 300), ("황태국", "2인분", 600),
+        ("피자", "1조각", 280), ("병아리콩", "10알", 20), ("포카칩", "1봉지", 360),
+    ]
+    assert items[-1]["flavor"] == "황치즈맛"
+
+
+def test_frequent_items_rank_by_count_then_recency_and_round_trip_to_log(tmp_path):
+    store = MealStore(path=tmp_path / "meals.json")
+    textlog.log_text(store, DB, "황태국 1인분 공깃밥 1인분", "2026-12-20", "12:30")
+    textlog.log_text(store, DB, "포카칩 황치즈맛 김치", "2026-12-20", "15:30")  # 김치는 kcal을 몰라 목록에서 빠짐
+    textlog.log_text(store, DB, "황태국 1인분 피자 1조각", "2026-12-20", "19:00")
+    items = textlog.frequent_items(store)
+    assert items == ["황태국 1인분", "피자 1조각", "포카칩 1봉지 황치즈맛", "공깃밥 1공기"]
+    # 단축어가 고른 항목을 쉼표로 이어 /log 에 보내면 같은 메뉴·양·맛으로 다시 읽힌다
+    again = textlog.parse_items(DB, ", ".join(items))
+    assert [(i["name"], i["portion"], i.get("flavor")) for i in again] == [
+        ("황태국", "1인분", None), ("피자", "1조각", None), ("포카칩", "1봉지", "황치즈맛"), ("공깃밥", "1공기", None)]
