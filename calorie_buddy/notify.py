@@ -17,9 +17,32 @@ def menu_label(o: dict[str, Any]) -> str:
     return f"{slot}{o['name']}{portion} {o['kcal']}kcal"
 
 
+def today_lines(today: dict[str, Any] | None) -> list[str]:
+    """'오늘 지금까지 980kcal / 목표 1800kcal' 줄과 음식별 줄. 기록이 없으면 0kcal이 아니라 '기록 없음'."""
+    if not today:
+        return []
+    if today.get("known_kcal") is None and not today.get("items"):
+        return ["", "오늘은 아직 기록이 없어"]
+    head = f"오늘 지금까지 {today.get('known_kcal') or 0}kcal"
+    if today.get("target_kcal"):
+        head += f" / 목표 {today['target_kcal']}kcal"
+    lines = ["", head]
+    for i in today.get("items") or []:
+        if i.get("kcal") is None:
+            lines.append(f"• {i['name']} {i['portion']} kcal 미확인" if i.get("portion") else f"• {i['name']} 양 확인 중")
+        else:
+            lines.append(f"• {i['name']} {i['portion']} {i['kcal']}kcal")
+    unknown = sum(1 for i in today.get("items") or [] if i.get("kcal") is None)
+    if unknown:
+        lines[1] += f" (미확인 {unknown}개 빼고)"
+    return lines
+
+
 def format_card(card: dict[str, Any], label: str = "가상 이벤트 재생") -> tuple[str, str]:
-    """본문 첫 줄은 카드 문구, 그 아래 확인할 항목과 제안. 제안에 메뉴가 이미 있으면 메뉴 줄은 생략."""
+    """본문 첫 줄은 카드 문구, 그 아래 오늘 먹은 것(합계와 음식별 kcal), 확인할 항목, 제안.
+    제안에 메뉴가 이미 있으면 메뉴 줄은 생략."""
     lines = [card["message"]]
+    lines += today_lines(card.get("today_so_far"))
     if card.get("check_items"):
         lines.append("")
         lines += [f"• {x}" for x in card["check_items"]]

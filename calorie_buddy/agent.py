@@ -62,6 +62,17 @@ def pick_model():
     return choice or DEFAULT_MODEL
 
 
+def today_items(ctx: CheckContext) -> list[dict[str, Any]]:
+    """점검 시각까지 오늘 먹은 음식별 양과 kcal. 양 확인을 기다리는 사진 속 음식은 kcal 없이 넣는다."""
+    out = []
+    for m in ctx.store.meals_on(ctx.today, ctx.now_time):
+        out += [{"name": i["name"], "portion": i.get("portion"), "kcal": i.get("kcal")} for i in m["items"]]
+    for p in ctx.store.pending_on(ctx.today, ctx.now_time):
+        out += [{"name": i["name"], "portion": i.get("portion"), "kcal": None} for i in p["items"]
+                if i.get("portion") is None]
+    return out
+
+
 def build_card(ctx: CheckContext) -> dict[str, Any]:
     d = ctx.decision
     summary = rules.daily_summary(ctx.store, ctx.prefs, ctx.today, ctx.now_time, ctx.prefs["lookback_days"])
@@ -86,6 +97,8 @@ def build_card(ctx: CheckContext) -> dict[str, Any]:
         "evidence": evidence,
         "today_so_far": {
             "known_kcal": summary["today_partial"]["known_kcal"],
+            "target_kcal": summary["target_kcal"],
+            "items": today_items(ctx),
             "note": "점검 시각까지의 중간 집계",
         },
         "unconfirmed": [f"{u['name']}: {u['portion']}" for u in summary["today_partial"]["unconfirmed_items"]],

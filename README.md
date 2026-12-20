@@ -223,7 +223,7 @@ the wording and the minimum threshold and passes the agent's decision through un
 
 ```sh
 python -m calorie_buddy.demo          # Replay 5 cases with example data; records go to runs/<time>/
-python -m pytest -q                   # 62 tests (always offline, never calls an API)
+python -m pytest -q                   # 64 tests (always offline, never calls an API)
 ```
 
 Without a model setting, the app uses an **offline stub model (not a real LLM)**, so judges can
@@ -289,6 +289,9 @@ The agent still speaks only at the daily check, so this reminds you to log; it d
 
 - **Get Contents of URL** `http://<laptop IP>:8000/check`, POST, JSON `case` = one of the values
   below → **Get Dictionary Value** `body` → **If** has any value → **Show Notification**
+- The notification shows the agent's message, then today's total so far against the goal and each food
+  with its kcal (for example, `오늘 지금까지 980kcal / 목표 1800kcal`, `• 제육덮밥 1인분 800kcal`), items to
+  check, the suggestion, and the dinner menus. This part is written by Python, so it is the same every run.
 
 | `case` | Logs | Preference | Expected on the phone |
 | --- | --- | --- | --- |
@@ -323,7 +326,7 @@ unset: if both are set, the LangSmith SDK (0.18.0) traces nothing. Tests always 
 ## Demo Results
 
 Real-model run (`openai:gpt-6-luna`, 2026-12-20). The records are in
-[`runs/20261220-193313/`](runs/20261220-193313/).
+[`runs/20261220-230737/`](runs/20261220-230737/).
 
 | Case | Input | Expected | Real-model result |
 | --- | --- | --- | --- |
@@ -395,8 +398,8 @@ calorie_buddy/
   stub_model.py  Offline stub model (not a real LLM)
   demo.py        One-command demo
 data/            Example data (preferences, scenarios, food database, placeholder photos)
-runs/20261220-193313/  Real-model run records (openai:gpt-6-luna), one JSONL per case
-tests/           62 pytest tests
+runs/20261220-230737/  Real-model run records (openai:gpt-6-luna), one JSONL per case
+tests/           64 pytest tests
 live/            My own meal logs from /log (gitignored)
 .env.example     Environment variables (no values)
 ```
