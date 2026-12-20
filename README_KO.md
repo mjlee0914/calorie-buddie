@@ -72,6 +72,7 @@
 </details>
 
 <!-- ABOUT THE PROJECT -->
+
 ## 프로젝트 소개
 
 칼로리를 세는 건 쉽습니다. 어려운 건 **언제 한마디 할지** 정하는 일입니다.
@@ -94,15 +95,15 @@
 
 ### 현재 상태
 
-| 부분 | 상태 |
-| --- | --- |
-| 실제 모델(`openai:gpt-6-luna`)의 Deep Agents 판단 | ✅ 동작 (2026-12-20 실행) |
-| LangSmith 추적 | ✅ 동작 |
-| 단축어 → `POST /check` 아이폰 알림 | ✅ 실제 아이폰에서 확인 (2026-12-20) |
-| 단축어 → `POST /log` 텍스트 식사 기록 | ✅ 실제 아이폰에서 확인 (2026-12-20) |
-| 실제 기록으로 하루 점검 (`case: "live"`) | ✅ 자동 테스트와 로컬 HTTP 호출로 확인, 아이폰에서는 아직 안 해 봄 |
-| 데모 데이터 | 가상 시나리오를 가상 시각 순서로 재생 |
-| 사진 인식, 건강 앱, 캘린더 | ❌ 아직 연결 안 됨 |
+| 부분                                              | 상태                                                               |
+| ------------------------------------------------- | ------------------------------------------------------------------ |
+| 실제 모델(`openai:gpt-6-luna`)의 Deep Agents 판단 | ✅ 동작 (2026-12-20 실행)                                          |
+| LangSmith 추적                                    | ✅ 동작                                                            |
+| 단축어 → `POST /check` 아이폰 알림                | ✅ 실제 아이폰에서 확인 (2026-12-20)                               |
+| 단축어 → `POST /log` 텍스트 식사 기록             | ✅ 실제 아이폰에서 확인 (2026-12-20)                               |
+| 실제 기록으로 하루 점검 (`case: "live"`)          | ✅ 자동 테스트와 로컬 HTTP 호출로 확인, 아이폰에서는 아직 안 해 봄 |
+| 데모 데이터                                       | 가상 시나리오를 가상 시각 순서로 재생                              |
+| 사진 인식, 건강 앱, 캘린더                        | ❌ 아직 연결 안 됨                                                 |
 
 ### 사용 기술
 
@@ -117,6 +118,7 @@
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- HOW IT WORKS -->
+
 ## 동작 방식
 
 ### 구성도
@@ -151,8 +153,9 @@
 - 칼로리 조회: `data/food_db.csv`
 - 날짜별 집계: 끝난 날과 오늘 중간 집계를 분리. **기록 없는 날은 0kcal이 아니라 `null`**
 - 사진으로 모르는 양은 미확인으로 표시. 답변 전 사진은 확정 저장하지 않고, 질문은 한 번만
-- 텍스트 기록: 띄어쓰기나 쉼표로 메뉴를 나누고(두 단어 메뉴 먼저) 1인분으로 계산. 모르는 메뉴는 kcal 미확인으로 두고,
-  같은 문장을 같은 분에 다시 보내면 한 번만 저장
+- 텍스트 기록: 띄어쓰기나 쉼표로 메뉴를 나눔(두 단어 메뉴 먼저). 메뉴 뒤의 양(`떡볶이 반 인분`, `김밥 2줄`, `치킨 한 마리`,
+  `떡볶이 2`)을 읽어 DB의 같은 단위로 비례 계산하고, 양이 없으면 1인분. DB에 없는 단위(`김밥 2개`)나 뜻이 갈리는
+  숫자(`치킨 2`)는 추측하지 않고 kcal 미확인. 모르는 메뉴도 kcal 미확인, 같은 문장을 같은 분에 다시 보내면 한 번만 저장
 - 문구 검수: 탓하는 표현, 굶기·금지 같은 강한 제한 표현 거절
 - 저녁 메뉴: 한 끼 몫(목표 ÷ 3) 이하의 단품만, 곁들임·음료와 오늘 먹은 메뉴는 뺌.
   먹어 본 / 다이어트 / 맛있는(`food_db.csv`의 `style` 열) 칸마다 하나씩, 칸끼리 겹치지 않게 날짜를 seed로 골라서
@@ -166,6 +169,7 @@
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- GETTING STARTED -->
+
 ## 시작하기
 
 ### 준비물
@@ -197,6 +201,7 @@
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- USAGE -->
+
 ## 사용법
 
 ### 1. 오프라인 데모
@@ -205,7 +210,7 @@ API 키 없이 돌아갑니다.
 
 ```sh
 python -m calorie_buddy.demo          # 예제 데이터로 5개 케이스 재생, runs/<시각>/에 기록
-python -m pytest -q                   # 테스트 51개 (항상 오프라인, API를 부르지 않음)
+python -m pytest -q                   # 테스트 57개 (항상 오프라인, API를 부르지 않음)
 ```
 
 모델 설정이 없으면 **오프라인 대역 모델(실제 LLM 아님)** 로 돌아서, 심사위원이 키 없이도 전체 흐름을 재현할 수 있습니다.
@@ -219,12 +224,12 @@ set -a; source .env; set +a           # .env를 현재 셸에 불러오기
 python -m calorie_buddy.demo
 ```
 
-| 설정 | 쓰는 모델 |
-| --- | --- |
-| `CALORIE_BUDDY_MODEL=openai:gpt-6-luna` + `OPENAI_API_KEY` | OpenAI (아래 결과에 쓴 모델) |
-| `CALORIE_BUDDY_MODEL=anthropic:claude-sonnet-5-5` + `ANTHROPIC_API_KEY` | Anthropic |
-| `ANTHROPIC_API_KEY`만 있음 | `anthropic:claude-sonnet-5-5` (기본값) |
-| 아무것도 없음, 또는 `CALORIE_BUDDY_MODEL=offline` | 오프라인 대역 |
+| 설정                                                                    | 쓰는 모델                              |
+| ----------------------------------------------------------------------- | -------------------------------------- |
+| `CALORIE_BUDDY_MODEL=openai:gpt-6-luna` + `OPENAI_API_KEY`              | OpenAI (아래 결과에 쓴 모델)           |
+| `CALORIE_BUDDY_MODEL=anthropic:claude-sonnet-5-5` + `ANTHROPIC_API_KEY` | Anthropic                              |
+| `ANTHROPIC_API_KEY`만 있음                                              | `anthropic:claude-sonnet-5-5` (기본값) |
+| 아무것도 없음, 또는 `CALORIE_BUDDY_MODEL=offline`                       | 오프라인 대역                          |
 
 ### 3. 아이폰 단축어
 
@@ -242,9 +247,10 @@ python -m calorie_buddy.demo
 - **입력 요청 (Ask for Input)**(텍스트) → **URL의 콘텐츠 가져오기 (Get Contents of URL)** `http://<노트북 IP>:8000/log`,
   POST, JSON `text` = 제공된 입력 → **사전 값 가져오기 (Get Dictionary Value)** `body` →
   **만약 (If)** 값이 있음 → **알림 보기 (Show Notification)**
-- 평범한 식사는 조용히 저장됩니다. DB에 없거나 1인분 기준이 애매한 메뉴만 응답 `body`에 한 줄이 들어가고,
+- 평범한 식사는 조용히 저장됩니다. DB에 없거나 양이 애매한 메뉴만 응답 `body`에 한 줄이 들어가고,
   kcal 미확인(0이 아님)으로 저장됩니다.
-- 메뉴 이름은 `data/food_db.csv`의 이름과 같아야 합니다(예: `떡볶이`, `김밥`).
+- 메뉴 이름은 `data/food_db.csv`의 이름과 같아야 합니다(예: `떡볶이`, `김밥`). 메뉴 뒤에 양을 붙일 수 있습니다:
+  `떡볶이 반 인분 순대`, `김밥 2줄`, `만두 두 인분`, `피자 4조각`.
 - 기록은 `live/meals.json`에 저장됩니다(.gitignore).
 
 **선택: 기록 알람** — 서버 변경 없이, 정해진 시간에 `/log` 단축어를 열어 주기만 합니다.
@@ -262,12 +268,12 @@ python -m calorie_buddy.demo
 - **URL의 콘텐츠 가져오기** `http://<노트북 IP>:8000/check`, POST, JSON `case` = 아래 값 중 하나 →
   **사전 값 가져오기** `body` → **만약** 값이 있음 → **알림 보기**
 
-| `case` | 기록 | 선호 | 폰에서 기대 결과 |
-| --- | --- | --- | --- |
-| `live` | **`/log`로 쌓은 내 기록** | `CALORIE_BUDDY_PREFS` (기본: 필요할 때 알려줘) | 내 기록에 따라 다름 |
-| `1_review_card` | 예제 | 필요할 때 알려줘 | 알림 |
-| `2_pref_weekly_silent` | 위와 같음 | 주간 요약만 | 아무것도 안 뜸 |
-| `3_one_off_silent` | 예제(하루 이탈) | 필요할 때 알려줘 | 아무것도 안 뜸 |
+| `case`                 | 기록                      | 선호                                           | 폰에서 기대 결과    |
+| ---------------------- | ------------------------- | ---------------------------------------------- | ------------------- |
+| `live`                 | **`/log`로 쌓은 내 기록** | `CALORIE_BUDDY_PREFS` (기본: 필요할 때 알려줘) | 내 기록에 따라 다름 |
+| `1_review_card`        | 예제                      | 필요할 때 알려줘                               | 알림                |
+| `2_pref_weekly_silent` | 위와 같음                 | 주간 요약만                                    | 아무것도 안 뜸      |
+| `3_one_off_silent`     | 예제(하루 이탈)           | 필요할 때 알려줘                               | 아무것도 안 뜸      |
 
 `GET /health`는 토큰 없이 됩니다. 나머지는 토큰이 없거나 틀리면 401, 서버에 토큰이 설정되지 않았으면
 503을 돌려줍니다. `at`(ISO 시각, 예: `2027-02-04T17:00`)을 주면 `/log`와 `case: "live"`의 "지금"을 바꿀 수 있습니다.
@@ -291,19 +297,20 @@ case:1_review_card
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- DEMO RESULTS -->
+
 ## 데모 결과
 
 실제 모델 실행 결과(`openai:gpt-6-luna`, 2026-12-20). 기록은
 [`runs/20261220-193313/`](runs/20261220-193313/)에 있습니다.
 
-| 케이스 | 입력 | 기대 결과 | 실제 모델 결과 |
-| --- | --- | --- | --- |
-| ① 검토 카드 | 최근 3일 기준 초과 + 오늘 점심 기록 + 떡볶이 양 미확인, 선호 "필요할 때 알려줘" | `notify` + 근거 끼니, 확인할 항목, 미확인 표시, 기록 없는 날, 가벼운 제안, 메뉴 3개 | `notify` |
-| ② 선호 변경 | ①과 **같은 기록·같은 17시 이벤트**, 선호만 "주간 요약만" | `silent` | `silent` |
-| ③ 하루 이탈 | 하루만 많이 먹은 주 | `silent` | `silent` |
-| ④ 양 확인 보류 | 양이 애매한 만두 사진 → 같은 사진 재전송 → 답변 | 질문 1번, 답변 전 저장 0건, 답변 후 1건 | 동일 (Python 규칙, 모델 없음) |
-| ⑤ 중복 미저장 | 저장된 만두 사진 재전송, 답변 재전송 | 기록 1건 유지 | 동일 (Python 규칙, 모델 없음) |
-| (추가) 문구 검수 | 테스트 주입: 모델이 무엇을 쓰든 첫 `notify` 제출의 문구를 `submit_decision`이 금지 문구로 바꿈 | 검수 거절 → 에이전트가 다시 제출 | 거절 1회 → 재제출 후 통과 |
+| 케이스           | 입력                                                                                           | 기대 결과                                                                           | 실제 모델 결과                |
+| ---------------- | ---------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- | ----------------------------- |
+| ① 검토 카드      | 최근 3일 기준 초과 + 오늘 점심 기록 + 떡볶이 양 미확인, 선호 "필요할 때 알려줘"                | `notify` + 근거 끼니, 확인할 항목, 미확인 표시, 기록 없는 날, 가벼운 제안, 메뉴 3개 | `notify`                      |
+| ② 선호 변경      | ①과 **같은 기록·같은 17시 이벤트**, 선호만 "주간 요약만"                                       | `silent`                                                                            | `silent`                      |
+| ③ 하루 이탈      | 하루만 많이 먹은 주                                                                            | `silent`                                                                            | `silent`                      |
+| ④ 양 확인 보류   | 양이 애매한 만두 사진 → 같은 사진 재전송 → 답변                                                | 질문 1번, 답변 전 저장 0건, 답변 후 1건                                             | 동일 (Python 규칙, 모델 없음) |
+| ⑤ 중복 미저장    | 저장된 만두 사진 재전송, 답변 재전송                                                           | 기록 1건 유지                                                                       | 동일 (Python 규칙, 모델 없음) |
+| (추가) 문구 검수 | 테스트 주입: 모델이 무엇을 쓰든 첫 `notify` 제출의 문구를 `submit_decision`이 금지 문구로 바꿈 | 검수 거절 → 에이전트가 다시 제출                                                    | 거절 1회 → 재제출 후 통과     |
 
 각 케이스는 **입력, 참조 근거(도구가 돌려준 값), 실제 도구 호출, 결정, 이유, 카드**를 남깁니다.
 거절된 초안에는 `injected: true`와 모델이 원래 쓴 문구가 함께 남습니다.
@@ -311,6 +318,7 @@ case:1_review_card
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- ROADMAP -->
+
 ## 로드맵
 
 - [x] 읽기 도구와 검수가 있는 결정 제출로 구성한 Deep Agents 하루 점검
@@ -320,7 +328,7 @@ case:1_review_card
 - [x] 단축어로 아이폰 알림 (`/check`)
 - [x] 텍스트 식사 기록(`/log`)과 실제 기록으로 점검(`case: "live"`)
 - [x] 먹어 본 / 다이어트 / 맛있는 메뉴 3칸, 양·무게 표시, 하한선 아래인 날의 '든든하게' 제안 (점심을 가볍게 먹은 날 무거운 단품만 제안하던 문제)
-- [ ] 텍스트 기록의 양·개수 표현 (예: `반 인분`, `2개`)
+- [x] 텍스트 기록의 양·개수 표현 (예: `반 인분`, `2줄`, `두 인분`)
 - [ ] 비전 모델로 사진 기록
 - [ ] 단축어로 건강 앱 섭취량 받기 (사용자 승인 후에만 기록)
 - [ ] 예제 26개 대신 식약처 식품영양성분 DB
@@ -331,12 +339,13 @@ case:1_review_card
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- KNOWN LIMITATIONS -->
+
 ## 알려진 한계
 
 - 실제 모델 결과는 모델 하나(`gpt-6-luna`)로 몇 번 실행한 것입니다. LLM 특성상 실행마다 문구, 경우에 따라 판단도 달라질 수 있습니다.
 - 건강 앱, 캘린더 연동과 실제 사진 인식은 없습니다. 데모 사진은 자리표시용 바이트이고, 인식 결과는 시나리오에 적혀 있습니다.
-- 텍스트 기록은 메뉴 이름만 알아듣습니다. 양 표현이나 개수는 처리하지 않고, `food_db.csv`의 26개 항목만
-  kcal이 붙습니다(예제용 근사값).
+- 텍스트 기록은 메뉴 이름과 그 뒤의 간단한 양(한~다섯 또는 숫자, `반`, 인분·줄·개·봉지·조각·마리 같은 단위)만 알아듣습니다.
+  "떡볶이를 조금 먹었어" 같은 자유 문장은 모르고, `food_db.csv`의 26개 항목만 kcal이 붙습니다(예제용 근사값).
 - 노트북이 켜져 있고 폰에서 접속할 수 있어야 하며(같은 와이파이), 로컬 네트워크의 평문 HTTP를
   공유 토큰 하나로만 보호합니다. 기록은 로컬 JSON 파일에 저장됩니다.
 - 패턴 기준(최근 4일 중 기준 초과 3일 등)은 선호 파일의 값이며 사용자마다 조정해야 합니다.
@@ -345,6 +354,7 @@ case:1_review_card
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- PROJECT STRUCTURE -->
+
 ## 프로젝트 구조
 
 ```
@@ -353,7 +363,7 @@ calorie_buddy/
   tools.py       에이전트 도구(읽기 4개 + 문구 검수가 있는 결정 제출)
   rules.py       확정 규칙(집계, 중복, 문구·하한선 검수)
   photo.py       사진 입력·질문·저장 흐름
-  textlog.py     텍스트 식사 기록(메뉴 나누기, 1인분 kcal, 모르는 메뉴는 미확인)
+  textlog.py     텍스트 식사 기록(메뉴 나누기, 양 읽기, 모르는 메뉴·단위는 미확인)
   store.py       식사 기록 저장소(메모리 또는 JSON 파일)
   replay.py      가상 이벤트 재생 (+ 케이스·이벤트별 LangSmith span)
   notify.py      검토 카드 → 알림 제목·본문
@@ -362,7 +372,7 @@ calorie_buddy/
   demo.py        한 명령 데모
 data/            예제 데이터(선호, 시나리오, 음식 DB, 자리표시 사진)
 runs/20261220-193313/  실제 모델(openai:gpt-6-luna) 실행 기록, 케이스별 JSONL
-tests/           pytest 51개
+tests/           pytest 57개
 live/            /log로 쌓은 내 실제 식사 기록 (.gitignore)
 .env.example     환경 변수 목록(값 없음)
 ```
@@ -370,6 +380,7 @@ live/            /log로 쌓은 내 실제 식사 기록 (.gitignore)
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- CONTRIBUTING -->
+
 ## 기여하기
 
 해커톤 프로젝트입니다. 버그 제보와 아이디어는 [이슈](https://github.com/mjlee0914/calorie-buddie/issues)로 남겨 주세요.
@@ -378,6 +389,7 @@ Pull request 전에는 `python -m pytest -q`를 돌리고, 오프라인 데모�
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- LICENSE -->
+
 ## 라이선스
 
 MIT 라이선스로 배포합니다. 자세한 내용은 [`LICENSE`](LICENSE)를 보세요.
@@ -385,6 +397,7 @@ MIT 라이선스로 배포합니다. 자세한 내용은 [`LICENSE`](LICENSE)를
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- CONTACT -->
+
 ## 연락처
 
 GitHub: [mjlee0914](https://github.com/mjlee0914)
@@ -394,6 +407,7 @@ GitHub: [mjlee0914](https://github.com/mjlee0914)
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- ACKNOWLEDGMENTS -->
+
 ## 감사의 말
 
 - [2026 LangChain Personal Agent Hackathon](https://aifactory.space/ko/competitions/9326) (LangChain KR, AIFactory)
@@ -405,6 +419,7 @@ GitHub: [mjlee0914](https://github.com/mjlee0914)
 <p align="right">(<a href="#readme-top">맨 위로</a>)</p>
 
 <!-- MARKDOWN LINKS & IMAGES -->
+
 [python-shield]: https://img.shields.io/badge/python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white
 [commit-shield]: https://img.shields.io/github/last-commit/mjlee0914/calorie-buddie?style=for-the-badge
 [commit-url]: https://github.com/mjlee0914/calorie-buddie/commits/main

@@ -4,7 +4,9 @@
 아이폰 단축어(Siri '먹은 거' 등)가 POST /log 로 보내는 문장을 처리한다.
 
 - 두 단어 메뉴('닭가슴살 샐러드')는 긴 이름부터 맞춘다.
-- 양은 1인분 기준: DB에 '1인분'이 있으면 그것, 양이 하나뿐이면 그것, 아니면 미확인.
+- 메뉴 뒤의 양 표현을 읽는다: DB의 양 그대로('반 인분'), 숫자+단위('김밥 2줄', '치킨 한 마리' → 같은 단위로 비례),
+  숫자만('떡볶이 2', '떡볶이 반' → 기본 양의 배수). DB에 없는 단위('김밥 2개')는 추측하지 않고 kcal 미확인.
+- 양 표현이 없으면 1인분 기준: DB에 '1인분'이 있으면 그것, 양이 하나뿐이면 그것, 아니면 미확인.
 - DB에 없는 메뉴는 kcal 미확인(None)으로 저장한다. 0kcal로 계산하지 않고 확인할 항목으로 돌려준다.
 - 같은 문장을 같은 분(minute)에 다시 보내면(Siri 중복 실행 등) 기록이 늘지 않는다.
 """
@@ -31,6 +33,73 @@ def default_portion(db: dict[tuple[str, str], int], name: str) -> str | None:
     return None
 
 
+# 숫자: 아라비아 숫자와 한·두·세·네·다섯, 반(0.5)
+_NUM_WORDS = {"한": 1, "하나": 1, "두": 2, "둘": 2, "세": 3, "셋": 3, "네": 4, "넷": 4, "다섯": 5, "반": 0.5}
+_NUM = r"(\d+(?:\.\d+)?|" + "|".join(sorted(_NUM_WORDS, key=len, reverse=True)) + r")"
+_AMOUNT = re.compile(rf"^{_NUM}(\D.*)?$")
+MAX_AMOUNT_WORDS = 2
+# 양 단위. 이 단위일 때만 양 표현으로 본다('반찬', '두부', '세트'를 '반/두/세 + 단위'로 읽지 않게).
+UNITS = {"인분", "줄", "개", "봉지", "그릇", "접시", "조각", "공기", "잔", "마리", "캔", "병", "컵", "장", "판"}
+
+
+def _num(s: str) -> float:
+    return _NUM_WORDS[s] if s in _NUM_WORDS else float(s)
+
+
+def _split_amount(phrase: str) -> tuple[float, str] | None:
+    """'2줄' -> (2, '줄'), '반인분' -> (0.5, '인분'), '두' -> (2, ''). 숫자로 시작하지 않으면 None."""
+    m = _AMOUNT.match(phrase)
+    if not m:
+        return None
+    unit = m.group(2) or ""
+    if unit and unit not in UNITS:
+        return None
+    return _num(m.group(1)), unit
+
+
+def _fmt(n: float) -> str:
+    return "반" if n == 0.5 else (str(int(n)) if n == int(n) else str(n))
+
+
+def _unit_of(portion: str) -> tuple[float, str]:
+    """DB 양의 기준 수량과 단위: '2조각' -> (2, '조각'), '반 마리' -> (0.5, '마리'), '한 봉지(냉동)' -> (1, '봉지')."""
+    s = re.sub(r"\(.*?\)", "", portion).replace(" ", "")
+    m = _AMOUNT.match(s)
+    return (_num(m.group(1)), m.group(2) or "") if m else (1, s)
+
+
+def parse_amount(db: dict[tuple[str, str], int], name: str, words: list[str]) -> dict[str, Any] | None:
+    """메뉴 뒤의 단어들이 양 표현이면 {portion, kcal, base_portion, quantity}를, 아니면 None."""
+    phrase = "".join(words)
+    portions = rules.portions_for(db, name)
+    for p in portions:  # 1) DB의 양 그대로 ('반 인분', '한 봉지(냉동)')
+        if p.replace(" ", "") == phrase:
+            return {"portion": p, "kcal": db[(name, p)], "base_portion": p, "quantity": 1}
+    said = _split_amount(phrase)
+    if said is None:
+        return None
+    n, unit = said
+    if n <= 0:
+        return None
+    if unit == "":  # 3) 숫자만: 기본 양의 단위로 읽는다 ('떡볶이 2' -> 2인분, '떡볶이 반' -> 반 인분)
+        base = default_portion(db, name)
+        # 기본 양이 '1단위'가 아니면('치킨 반 마리', '피자 2조각') 숫자만으로는 뜻이 갈려서 추측하지 않는다
+        if base is None or _unit_of(base)[0] != 1:
+            return {"portion": " ".join(words), "kcal": None, "base_portion": None, "quantity": n}
+        unit = _unit_of(base)[1]
+    # 2) 숫자+단위: 같은 단위의 DB 양을 찾아 비례로 계산 (기준 수량 1인 양을 먼저)
+    bases = []
+    for p in portions:
+        b, u = _unit_of(p)
+        if u == unit:
+            bases.append((b != 1, p, b))
+    if not bases:  # 이 메뉴에 없는 단위: 말한 양은 남기고 kcal은 미확인
+        return {"portion": " ".join(words), "kcal": None, "base_portion": None, "quantity": n}
+    _, p, b = min(bases)
+    label = f"반 {unit}" if n == 0.5 else f"{_fmt(n)}{unit}"
+    return {"portion": label, "kcal": round(db[(name, p)] * n / b), "base_portion": p, "quantity": n / b}
+
+
 def parse_items(db: dict[tuple[str, str], int], text: str) -> list[dict[str, Any]]:
     tokens = [t for t in _SPLIT.split(text.strip()) if t]
     names = {n for (n, _) in db}
@@ -43,14 +112,28 @@ def parse_items(db: dict[tuple[str, str], int], text: str) -> list[dict[str, Any
             if name in names or k == 1:
                 break
         known = name in names
-        portion = default_portion(db, name) if known else None
-        kcal = rules.lookup_kcal(db, name, portion)
-        if kcal is not None:
-            status = "confirmed"
-        else:
-            status = "unconfirmed" if known else "unknown_menu"
-        items.append({"name": name, "portion": portion, "kcal": kcal, "status": status})
         i += k
+        # 메뉴 뒤의 양 표현(최대 두 단어, 긴 것부터)
+        amount = None
+        for k in range(min(MAX_AMOUNT_WORDS, len(tokens) - i), 0, -1):
+            amount = parse_amount(db, name, tokens[i : i + k]) if known else None
+            if amount is None and not known and _split_amount("".join(tokens[i : i + k])):
+                amount = {"portion": " ".join(tokens[i : i + k]), "kcal": None, "base_portion": None, "quantity": None}
+            if amount is not None:
+                i += k
+                break
+        if amount is not None:
+            item = {"name": name, "portion": amount["portion"], "kcal": amount["kcal"]}
+            if amount["base_portion"] and amount["quantity"] != 1:
+                item.update(base_portion=amount["base_portion"], quantity=amount["quantity"])
+        else:
+            portion = default_portion(db, name) if known else None
+            item = {"name": name, "portion": portion, "kcal": rules.lookup_kcal(db, name, portion)}
+        if item["kcal"] is not None:
+            item["status"] = "confirmed"
+        else:
+            item["status"] = "unconfirmed" if known else "unknown_menu"
+        items.append(item)
     return items
 
 
