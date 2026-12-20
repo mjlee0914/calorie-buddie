@@ -11,8 +11,10 @@ LangChain Personal Agent Hackathon 2026 출품용입니다.
 >
 > - **동작하는 것:** 실제 모델(`openai:gpt-6-luna`)의 Deep Agents 판단, LangSmith 추적,
 >   아이폰 단축어가 부르는 FastAPI `/check` 엔드포인트와 알림 표시(2026-12-20 실제 아이폰에서 확인).
-> - **가상 이벤트 재생:** 식사 기록, 사진, 점검 시각은 가상 시나리오 파일을 가상 시각 순서로 재생합니다.
->   건강 앱, Siri, 캘린더, 실제 사진 인식은 아직 연결하지 않았습니다.
+> - **텍스트 기록(새로 추가):** `POST /log`가 텍스트로 보낸 식사(예: Siri에 말한 내용)를 로컬 파일에 저장하고,
+>   `/check`에 `case: "live"`를 주면 그 실제 기록으로 점검합니다. 자동 테스트와 로컬 HTTP 호출로 확인했고, 아이폰에서는 아직 해 보지 않았습니다.
+> - **가상 이벤트 재생:** 데모의 식사 기록, 사진, 점검 시각은 가상 시나리오 파일을 가상 시각 순서로 재생합니다.
+>   건강 앱, 캘린더, 실제 사진 인식은 아직 연결하지 않았습니다.
 
 ## 빠른 실행 (오프라인, API 키 없이)
 
@@ -22,7 +24,7 @@ Python 3.11 이상이 필요합니다(Deep Agents 요구 사항).
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m calorie_buddy.demo          # 예제 데이터로 5개 케이스 재생, runs/<시각>/에 기록
-python -m pytest -q                   # 테스트 27개 (항상 오프라인, API를 부르지 않음)
+python -m pytest -q                   # 테스트 42개 (항상 오프라인, API를 부르지 않음)
 ```
 
 모델 설정이 없으면 **오프라인 대역 모델(실제 LLM 아님)** 로 돌아서, 심사위원이 키 없이도 전체 흐름을 재현할 수 있습니다.
@@ -83,7 +85,7 @@ python -m calorie_buddy.demo
 **알림/침묵 결정은 Python이 하지 않습니다.** `submit_decision`은 문구와 하한선만 검수하고,
 결정 자체는 그대로 받습니다(테스트 `test_python_does_not_override_agent_decision`).
 
-## 아이폰 알림 (단축어 → `/check`)
+## 아이폰 (단축어 → `/log`, `/check`)
 
 폰이 서버에 "할 말 있어?" 하고 묻는 방식(pull)이라, 푸시 서비스나 별도 앱이 필요 없습니다.
 
@@ -112,6 +114,23 @@ python -m calorie_buddy.demo
 | `1_review_card` | ①과 같음 | 필요할 때 알려줘 | 알림 |
 | `2_pref_weekly_silent` | ①과 같음 | 주간 요약만 | 아무것도 안 뜸 |
 | `3_one_off_silent` | 하루 이탈 | 필요할 때 알려줘 | 아무것도 안 뜸 |
+| `live` | **`/log`로 쌓은 내 기록** | `CALORIE_BUDDY_PREFS` (기본: 필요할 때 알려줘) | 내 기록에 따라 다름 |
+
+### 텍스트로 식사 기록하기 (`/log`)
+
+```
+"시리야, 먹은 거" → "떡볶이 김치 만두" → POST /log → live/meals.json에 저장 (답장 없음)
+```
+
+- 요청: `POST /log`, 같은 토큰 헤더, JSON `{"text": "떡볶이 김치 만두"}` (선택: `"at": "2027-02-04T12:30"`, 없으면 지금).
+- 띄어쓰기나 쉼표로 메뉴를 나눕니다. `닭가슴살 샐러드`처럼 두 단어 메뉴를 먼저 맞춥니다.
+  양은 1인분 기준입니다(`1인분`, 또는 DB에 양이 하나뿐이면 그 양).
+- DB에 없거나 1인분 기준을 정할 수 없는 메뉴는 **kcal 미확인(0이 아님)** 으로 저장하고, 그때만 응답 `body`에 한 줄이 들어갑니다.
+- 같은 문장을 같은 분에 다시 보내면(Siri 중복 실행 등) 기록이 늘지 않습니다.
+- 단축어: **입력 요청 (Ask for Input)**(텍스트) → **URL의 콘텐츠 가져오기**(`/log`, POST, 토큰 헤더,
+  JSON `text` = 제공된 입력) → **사전 값 가져오기** `body` → **만약** 값이 있음 → **알림 보기**.
+  이름을 `먹은 거`로 지으면 Siri로 실행할 수 있습니다.
+- 실제 기록으로 하루 점검을 하려면 `/check`의 JSON `case`를 `live`로 바꿉니다.
 
 `GET /health`는 토큰 없이 됩니다. `POST /check`는 토큰이 없거나 틀리면 401,
 서버에 토큰이 설정되지 않았으면 503을 돌려줍니다.
@@ -128,7 +147,7 @@ case:1_review_card
   event:photo
 ```
 
-아이폰에서 부른 점검은 `case:shortcut:<case>`로 남습니다. `LANGSMITH_AGENT_ID`와
+아이폰에서 부른 점검과 기록은 `case:shortcut:<case>`, `case:live`, `log:text`로 남습니다. `LANGSMITH_AGENT_ID`와
 `LANGSMITH_AGENT_ENVIRONMENT`를 쓸 때는 `LANGSMITH_PROJECT`를 비워 두세요.
 둘 다 설정하면 LangSmith SDK(0.18.0)가 아무것도 추적하지 않습니다. 테스트는 항상 추적을 끄고 돕니다.
 
@@ -137,7 +156,7 @@ case:1_review_card
 | | 지금 | 다음 단계 |
 | --- | --- | --- |
 | 점검 시각 | 시나리오의 가상 시각, 선호의 `check_time`에 점검 자동 삽입 | 아이폰 단축어 자동화 (지금도 되지만 `/check`는 고정 시나리오를 재생) |
-| 식사 기록 | 가상 시나리오 파일 | 단축어가 읽은 건강 앱 섭취량 |
+| 식사 기록 | 가상 시나리오 파일(데모), 또는 `/log`로 쌓은 내 텍스트 기록(`case: live`) | 단축어가 보내는 사진과 건강 앱 섭취량 |
 | 사진 인식 | 시나리오에 적힌 인식 결과(`vision`), 사진 파일은 자리표시용 바이트 | 비전 모델 |
 | 판단 모델 | `CALORIE_BUDDY_MODEL`의 실제 모델, 없으면 오프라인 대역 | – |
 | 칼로리 DB | 예제 근사값 24개 | 식약처 식품영양성분 DB |
@@ -150,8 +169,10 @@ case:1_review_card
 
 - 실제 모델 결과는 모델 하나(`gpt-6-luna`)로 몇 번 실행한 것입니다. LLM 특성상 실행마다 문구, 경우에 따라 판단도 달라질 수 있습니다.
 - 건강 앱, Siri, 캘린더 연동과 실제 사진 인식은 없습니다.
-- `/check`는 고정된 예제 시나리오를 재생하며, 오늘의 실제 섭취량을 읽지 않습니다. 노트북이 켜져 있고
-  폰에서 접속할 수 있어야 하며(같은 와이파이), 로컬 네트워크의 평문 HTTP를 공유 토큰 하나로만 보호합니다.
+- 텍스트 기록은 메뉴 이름만 알아듣습니다. "반 인분" 같은 양 표현이나 개수는 처리하지 않고, `food_db.csv`의
+  메뉴 24개만 kcal이 붙습니다. 사진과 건강 앱 섭취량은 아직 서버가 받지 않습니다.
+- 노트북이 켜져 있고 폰에서 접속할 수 있어야 하며(같은 와이파이), 로컬 네트워크의 평문 HTTP를
+  공유 토큰 하나로만 보호합니다. 기록은 로컬 JSON 파일에 저장됩니다.
 - `food_db.csv`의 kcal은 예제용 근사값입니다.
 - 패턴 기준(최근 4일 중 기준 초과 3일 등)은 선호 파일의 값이며 사용자마다 조정해야 합니다.
 - 데이터는 모두 가상입니다. 개인 기록이나 API 키는 저장소에 없습니다.
@@ -167,11 +188,13 @@ calorie_buddy/
   store.py       식사 기록 저장소
   replay.py      가상 이벤트 재생 (+ 케이스·이벤트별 LangSmith span)
   notify.py      검토 카드 → 알림 제목·본문
-  server.py      아이폰 단축어용 FastAPI 서버 (/health, /check)
+  textlog.py     텍스트 식사 기록(메뉴 나누기, 1인분 kcal, 모르는 메뉴는 미확인)
+  server.py      아이폰 단축어용 FastAPI 서버 (/health, /log, /check)
   stub_model.py  오프라인 대역 모델(실제 LLM 아님)
   demo.py        한 명령 데모
 data/            예제 데이터(선호, 시나리오, 음식 DB, 자리표시 사진)
 runs/20261220-193313/  실제 모델(openai:gpt-6-luna) 실행 기록, 케이스별 JSONL
-tests/           pytest 27개
+tests/           pytest 42개
+live/            /log로 쌓은 내 실제 식사 기록 (.gitignore)
 .env.example     환경 변수 목록(값 없음)
 ```

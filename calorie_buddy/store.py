@@ -18,6 +18,15 @@ class MealStore:
     pending: dict[str, dict[str, Any]] = field(default_factory=dict)
     path: Path | None = None
 
+    @classmethod
+    def load(cls, path: Path) -> "MealStore":
+        """파일에 저장된 기록을 불러온다. 파일이 없으면 빈 저장소(이후 저장은 이 파일로)."""
+        path = Path(path)
+        if not path.exists():
+            return cls(path=path)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return cls(meals=data.get("meals", []), pending=data.get("pending", {}), path=path)
+
     # ---- 확정 기록 ----
     def has_meal_id(self, meal_id: str) -> bool:
         return any(m["meal_id"] == meal_id for m in self.meals)

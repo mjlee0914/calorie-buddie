@@ -13,8 +13,11 @@ Built for the LangChain Personal Agent Hackathon 2026.
 > - **Working:** Deep Agents decisions with a real model (`openai:gpt-6-luna`), LangSmith tracing,
 >   and a FastAPI `/check` endpoint that an iPhone Shortcut calls to show the card as a
 >   notification (tested on a real iPhone on 2026-12-20).
-> - **Virtual event replay:** meal logs, photos, and check times come from fictional scenario
->   files replayed in virtual time. Health app, Siri, calendar, and real photo recognition are
+> - **Text logging (new):** `POST /log` saves meals sent as text (for example, dictated to Siri)
+>   to a local file, and `/check` with `case: "live"` runs the check on those real logs.
+>   Tested with automated tests and local HTTP calls; not yet tried from the iPhone.
+> - **Virtual event replay:** the demo's meal logs, photos, and check times come from fictional
+>   scenario files replayed in virtual time. Health app, calendar, and real photo recognition are
 >   not connected yet.
 
 ## Quick start (offline, no API key)
@@ -25,7 +28,7 @@ Python 3.11 or later is required (Deep Agents requirement).
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 python -m calorie_buddy.demo          # Replay 5 cases with example data; records go to runs/<time>/
-python -m pytest -q                   # 27 tests (always offline, never calls an API)
+python -m pytest -q                   # 42 tests (always offline, never calls an API)
 ```
 
 Without a model setting, the app uses an **offline stub model (not a real LLM)**, so judges
@@ -96,7 +99,7 @@ The agent built with `create_deep_agent` calls these tools itself
 the wording and the minimum threshold and passes the agent's decision through unchanged
 (see `test_python_does_not_override_agent_decision`).
 
-## iPhone notifications (Shortcuts → `/check`)
+## iPhone (Shortcuts → `/log`, `/check`)
 
 The phone asks the server whether there is anything to say (pull). No push service or extra app is needed.
 
@@ -125,6 +128,24 @@ iPhone Shortcut (daily at check time) ── POST /check ──▶ FastAPI on th
 | `1_review_card` | yes | notify me when needed | notification |
 | `2_pref_weekly_silent` | yes | weekly summary only | nothing |
 | `3_one_off_silent` | no (one-day deviation) | notify me when needed | nothing |
+| `live` | **my own logs from `/log`** | `CALORIE_BUDDY_PREFS` (default: notify me when needed) | depends on my logs |
+
+### Logging meals by text (`/log`)
+
+```
+"Hey Siri, 먹은 거" → "떡볶이 김치 만두" → POST /log → saved to live/meals.json (no reply)
+```
+
+- Request: `POST /log`, same token header, JSON `{"text": "떡볶이 김치 만두"}` (optional `"at": "2027-02-04T12:30"`; default is now).
+- Menus are split by spaces or commas; two-word menus such as `닭가슴살 샐러드` are matched first.
+  Each menu is counted as one serving (`1인분`, or the only portion in the database).
+- A menu that is not in the database, or has no clear one-serving size, is saved with **unknown
+  kcal (not 0)**, and only then does the response have a one-line `body` to show.
+- Sending the same text in the same minute (for example, Siri running twice) does not add a second meal.
+- Shortcut: **Ask for Input** (Text) → **Get Contents of URL** (`/log`, POST, token header,
+  JSON `text` = Provided Input) → **Get Dictionary Value** `body` → **If** has any value →
+  **Show Notification**. Name it `먹은 거` to start it with Siri.
+- For the daily check on real logs, set the `/check` JSON `case` to `live`.
 
 `GET /health` needs no token. `POST /check` returns 401 for a missing or wrong token and 503
 if the server has no token configured.
@@ -141,7 +162,7 @@ case:1_review_card
   event:photo
 ```
 
-Calls from the iPhone show up as `case:shortcut:<case>`. When you use
+Calls from the iPhone show up as `case:shortcut:<case>`, `case:live`, and `log:text`. When you use
 `LANGSMITH_AGENT_ID` and `LANGSMITH_AGENT_ENVIRONMENT`, leave `LANGSMITH_PROJECT` unset:
 if both are set, the LangSmith SDK (0.18.0) traces nothing. Tests always run with tracing off.
 
@@ -150,7 +171,7 @@ if both are set, the LangSmith SDK (0.18.0) traces nothing. Tests always run wit
 | | Now | Next step |
 | --- | --- | --- |
 | Check time | Virtual times in scenarios; the check is inserted at `check_time` | iPhone Shortcuts automation (works today, but `/check` replays a fixed scenario) |
-| Meal data | Fictional scenario files | Health app intake read by the Shortcut |
+| Meal data | Fictional scenario files (demo), or my own text logs via `/log` (`case: live`) | Photos and Health app intake from the Shortcut |
 | Photo recognition | Recognition result (`vision`) written in the scenario; photo files are placeholder bytes | Vision model |
 | Decision model | Real model via `CALORIE_BUDDY_MODEL`, offline stub without one | – |
 | Calorie database | 24 approximate example entries | Korean MFDS food nutrition database |
@@ -164,9 +185,11 @@ not an LLM judgment**. Records always mark it as `model: "offline-stub(실제 LL
 - Real-model results come from one model (`gpt-6-luna`) and a few runs. LLM wording, and possibly
   decisions, can differ between runs.
 - No Health app, Siri, or calendar integration, and no real photo recognition.
-- `/check` replays a fixed example scenario; it does not read today's real intake. The laptop must
-  be on and reachable from the phone (same Wi-Fi), and the connection is plain HTTP on the local
-  network protected only by a shared token.
+- Text logging only understands menu names: no portion words (for example, `반 인분`), no
+  quantities, and only the 24 menus in `food_db.csv` get kcal. Photos and Health app intake are
+  not accepted by the server yet.
+- The laptop must be on and reachable from the phone (same Wi-Fi), and the connection is plain
+  HTTP on the local network protected only by a shared token. Logs are stored in a local JSON file.
 - The kcal values in `food_db.csv` are approximate examples.
 - Pattern thresholds (for example, over the threshold on 3 of the last 4 days) come from the
   preference files and should be tuned per user.
@@ -183,11 +206,13 @@ calorie_buddy/
   store.py       Meal-record storage
   replay.py      Virtual event replay (+ LangSmith spans per case/event)
   notify.py      Review card → notification title/body
-  server.py      FastAPI server for iPhone Shortcuts (/health, /check)
+  textlog.py     Text meal logging (split menus, one-serving kcal, unknown menus kept as unknown)
+  server.py      FastAPI server for iPhone Shortcuts (/health, /log, /check)
   stub_model.py  Offline stub model (not a real LLM)
   demo.py        One-command demo
 data/            Example data (preferences, scenarios, food database, placeholder photos)
 runs/20261220-193313/  Real-model run records (openai:gpt-6-luna), one JSONL per case
-tests/           27 pytest tests
+tests/           42 pytest tests
+live/            My own meal logs from /log (gitignored)
 .env.example     Environment variables (no values)
 ```
