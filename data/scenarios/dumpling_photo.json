@@ -1,0 +1,13 @@
+{
+  "name": "dumpling_photo",
+  "description": "양이 애매한 만두 사진: 한 번만 질문, 답변 전 미저장, 답변 후 1회 저장, 같은 사진 재전송 시 미저장.",
+  "seed_meals": [],
+  "events": [
+    {"at": "2027-01-08T12:00", "type": "photo", "photo": "dumpling.fake", "vision": [{"name": "만두", "portion": null}]},
+    {"at": "2027-01-08T12:05", "type": "photo", "photo": "dumpling.fake", "vision": [{"name": "만두", "portion": null}]},
+    {"at": "2027-01-08T12:06", "type": "answer", "photo": "dumpling.fake", "portion": "1인분"},
+    {"at": "2027-01-08T12:10", "type": "photo", "photo": "dumpling.fake", "vision": [{"name": "만두", "portion": null}]},
+    {"at": "2027-01-08T12:11", "type": "answer", "photo": "dumpling.fake", "portion": "1인분"}
+  ],
+  "end": "2027-01-08T12:30"
+}

@@ -1,0 +1,13 @@
+{
+  "label": "주간 요약만",
+  "notify_mode": "weekly_only",
+  "check_time": "17:00",
+  "target_kcal": 1800,
+  "lookback_days": 4,
+  "over_threshold_pct": 15,
+  "pattern_min_days": 3,
+  "floor_pct": 70,
+  "adjust_style": "light_adjust",
+  "tone": "반말, 두 줄 이내, 이모지 1개까지",
+  "no_blame": true
+}

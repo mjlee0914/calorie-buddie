@@ -1,0 +1,11 @@
+runs/*
+# 제출용 실제 모델(gpt-6-luna) 실행 기록만 남긴다
+!runs/20261220-193313/
+.venv/
+__pycache__/
+.env
+docs/
+.pytest_cache/
+.specstory/
+# 초기 기획안(구현과 다름)은 저장소에 넣지 않는다
+칼로리버디 해커톤 기획안.md

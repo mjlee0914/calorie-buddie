@@ -1,0 +1,6 @@
+deepagents>=0.7.53
+fastapi
+langchain-anthropic
+langchain-openai
+pytest
+uvicorn
