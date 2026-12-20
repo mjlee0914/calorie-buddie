@@ -36,6 +36,7 @@ def test_pattern_with_when_needed_builds_review_card():
     assert not card["message"].rstrip().endswith("확인할래?")
     for o in card["menu_options"]:
         assert 980 + o["kcal"] >= 1260  # 하한선
+        assert o["name"] != "떡볶이" and o["amount"]  # 오늘(양 확인 대기) 먹은 메뉴 빼기, 양 표시
     assert rules.review_copy(card["message"] + card["suggestion"]) == []
 
 
@@ -108,3 +109,42 @@ def test_python_does_not_override_agent_decision():
     out = submit.invoke({"decision": "notify", "reason": "테스트", "evidence_meal_ids": ["m-0107-2"],
                          "check_items": ["치킨 기록 확인"], "message": "어제 기준보다 많았어 🙂"})
     assert out == "ACCEPTED"
+
+
+
+def test_suggest_menus_after_light_lunch_suggests_hearty_singles_with_amount():
+    db = rules.load_food_db()
+    prefs = load_json(P / "when_needed.json")
+    eaten = [("샐러드", "1인분"), ("김밥", "1줄"), ("돈까스", "1인분"), ("치킨", "반 마리"),
+             ("비빔밥", "1인분"), ("샌드위치", "1개"), ("닭가슴살 샐러드", "1인분")]
+    store = MealStore()
+    for i, (n, p) in enumerate(eaten):
+        store.meals.append({"meal_id": f"h{i}", "date": "2027-01-01", "time": "12:00",
+                            "items": [{"name": n, "portion": p, "kcal": db[(n, p)], "status": "confirmed"}]})
+    store.meals.append({"meal_id": "lunch", "date": "2027-01-08", "time": "12:00",
+                        "items": [{"name": "김밥", "portion": "1줄", "kcal": 450, "status": "confirmed"}]})
+    ctx = CheckContext(store=store, prefs=prefs, food_db=db, today="2027-01-08", now_time="17:00")
+    tools = {t.name: t for t in make_tools(ctx)}
+    out = json.loads(tools["suggest_menus"].invoke({"max_kcal": 1800 - 450}))
+    assert out["floor_gap_kcal"] == 1260 - 450 and out["below_floor"] and "든든" in out["note"]
+    assert out["options"]
+    for o in out["options"]:
+        assert o["name"] not in {"돈까스", "치킨", "김밥"}
+        assert o["kcal"] <= out["meal_cap_kcal"] and o["amount"]
+    summary = rules.daily_summary(store, prefs, "2027-01-08", "17:00", 4)
+    assert rules.review_floor(summary, "저녁은 든든하게 챙겨 먹자", out["options"]) == []
+    assert rules.review_floor(summary, "저녁은 가볍게 가도 괜찮아", out["options"])
+
+
+def test_no_record_today_gets_hearty_suggestion_without_none_text():
+    db = rules.load_food_db()
+    store = MealStore()
+    seed_store(store, db, load_json(S / "pattern_week.json")["seed_meals"])  # 지난 날만, 오늘 기록 없음
+    ctx = CheckContext(store=store, prefs=load_json(P / "when_needed.json"), food_db=db,
+                       today="2027-01-08", now_time="17:00")
+    from calorie_buddy.agent import run_daily_check
+    run_daily_check(ctx)
+    d = ctx.decision
+    assert d["decision"] == "notify" and not ctx.rejected_drafts
+    assert "None" not in d["message"] and "기록이 없" in d["message"]
+    assert "든든" in d["suggestion"] and "가볍게" not in d["suggestion"]

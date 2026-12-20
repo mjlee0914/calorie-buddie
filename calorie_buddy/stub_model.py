@@ -88,7 +88,8 @@ class OfflineStubModel(BaseChatModel):
         remaining = today["remaining_to_target"] if today["remaining_to_target"] is not None else summary["target_kcal"]
         if "suggest_menus" not in outs:
             return self._call("suggest_menus", {"max_kcal": max(remaining, 0)}, n)
-        menus = json.loads(outs["suggest_menus"][-1])["options"]
+        menu_out = json.loads(outs["suggest_menus"][-1])
+        menus = menu_out["options"]
 
         evidence = [mid for d in over for mid in d["meal_ids"]] + today["meal_ids"]
         check_items = [f"오늘 {u['name']} 양이 아직 미확인이야. 양을 알려 주면 합계가 정확해져" for u in today["unconfirmed_items"]]
@@ -96,7 +97,8 @@ class OfflineStubModel(BaseChatModel):
         check_items.append(f"최근 {len(over)}일이 기준({summary['threshold_kcal']}kcal)을 넘었어. 기록이 맞는지 봐 줘")
 
         days = ", ".join(d["date"][5:] for d in over)
-        message = f"{days} 기준보다 많았어. 오늘은 지금까지 {today['known_kcal']}kcal 🙂"
+        so_far = "오늘은 아직 기록이 없어" if today["known_kcal"] is None else f"오늘은 지금까지 {today['known_kcal']}kcal"
+        message = f"{days} 기준보다 많았어. {so_far} 🙂"
         return self._call(
             "submit_decision",
             {
@@ -105,7 +107,13 @@ class OfflineStubModel(BaseChatModel):
                 "evidence_meal_ids": evidence,
                 "check_items": check_items,
                 "message": message,
-                "suggestion": "저녁은 가볍게 가도 괜찮아. 고르는 건 너야.",
+                "suggestion": (
+                    ("오늘 기록이 아직 없네. 먹은 게 있으면 추가해 주고, 저녁은 든든하게 챙겨 먹자. 고르는 건 너야."
+                     if today["known_kcal"] is None
+                     else "오늘은 아직 적게 먹은 편이라 저녁은 든든하게 챙겨 먹자. 고르는 건 너야.")
+                    if menu_out.get("below_floor")
+                    else "저녁은 가볍게 가도 괜찮아. 고르는 건 너야."
+                ),
                 "menu_options": menus,
             },
             n,

@@ -12,6 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .agent import model_label, pick_model
+from .notify import menu_label
 from .replay import DATA_DIR, run_scenario
 
 ROOT = DATA_DIR.parent
@@ -54,7 +55,7 @@ def main(argv: list[str] | None = None) -> int:
                     line += f"\n      근거 끼니: {', '.join(e['meal_id'] for e in c['evidence'])}"
                     line += "".join(f"\n      확인할 항목: {x}" for x in c["check_items"])
                     line += f"\n      미확인: {c['unconfirmed'] or '없음'} / 기록 없는 날: {c['no_record_days'] or '없음'}"
-                    line += f"\n      제안: {c['suggestion']} / 메뉴: {[o['name'] + ' ' + str(o['kcal']) for o in c['menu_options']]}"
+                    line += f"\n      제안: {c['suggestion']} / 메뉴: {', '.join(menu_label(o) for o in c['menu_options'])}"
             else:
                 line += f" (저장된 끼니 수: {r['meal_count_after']})"
                 if r["reason"]:

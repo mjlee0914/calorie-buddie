@@ -26,6 +26,7 @@ class CheckContext:
     food_db: dict[tuple[str, str], int]
     today: str
     now_time: str
+    food_info: dict[tuple[str, str], dict[str, str]] = field(default_factory=dict)  # 비면 food_db.csv에서 읽음
     log: list[dict[str, Any]] = field(default_factory=list)
     decision: dict[str, Any] | None = None
     rejected_drafts: list[dict[str, Any]] = field(default_factory=list)
@@ -72,19 +73,31 @@ def make_tools(ctx: CheckContext):
 
     @tool
     def suggest_menus(max_kcal: int) -> str:
-        """사용자가 실제로 먹었던 메뉴 중 max_kcal 이하이고 하한선을 지키는 메뉴를 kcal과 함께 돌려준다."""
+        """저녁 단품 메뉴를 '먹어 본 메뉴 / 다이어트 메뉴 / 맛있는 메뉴' 한 칸씩(slot) 양(portion, amount),
+        kcal과 함께 돌려준다. 한 끼 몫과 max_kcal 이하. below_floor=true면 한 끼로는 하한선을 못 채운다는
+        뜻이니 suggestion을 든든하게 챙겨 먹자는 쪽으로 써야 한다."""
         summary = rules.daily_summary(ctx.store, ctx.prefs, ctx.today, ctx.now_time, ctx.prefs["lookback_days"])
-        min_kcal = max(0, summary["floor_kcal"] - (summary["today_partial"]["known_kcal"] or 0))
-        eaten = {(i["name"], i["portion"]) for m in ctx.store.meals for i in m["items"] if i.get("portion")}
-        options = sorted(
-            (
-                {"name": n, "portion": p, "kcal": k, "source": "food_db.csv(예제 근사값)"}
-                for (n, p), k in ctx.food_db.items()
-                if (n, p) in eaten and min_kcal <= k <= max_kcal
-            ),
-            key=lambda o: o["kcal"],
-        )[:3]
-        return record("suggest_menus", {"max_kcal": max_kcal}, {"min_kcal": min_kcal, "options": options})
+        today_known = summary["today_partial"]["known_kcal"]
+        gap = max(0, summary["floor_kcal"] - (today_known or 0))
+        cap = rules.meal_cap(ctx.prefs["target_kcal"])
+        eaten = {i["name"] for m in ctx.store.meals for i in m["items"]}
+        today_entries = ctx.store.meals_on(ctx.today, ctx.now_time) + ctx.store.pending_on(ctx.today, ctx.now_time)
+        eaten_today = {i["name"] for m in today_entries for i in m["items"]}  # 양 확인 대기 사진도 오늘 먹은 것
+        picked = rules.pick_menus(ctx.food_db, ctx.food_info or rules.load_food_info(),
+                                  eaten, eaten_today, gap, max_kcal, cap,
+                                  seed=date.fromisoformat(ctx.today).toordinal())
+        out = {
+            "floor_gap_kcal": gap,
+            "meal_cap_kcal": cap,
+            "below_floor": picked["below_floor"],
+            "options": [{**o, "source": "food_db.csv(예제 근사값)"} for o in picked["options"]],
+        }
+        if picked["below_floor"]:
+            out["note"] = (
+                f"오늘 하한선까지 {gap}kcal 남아 한 끼로는 못 채워. '가볍게/줄여' 대신 든든하게 챙겨 먹자는 쪽으로 제안해."
+                + (" 오늘 기록이 아직 없어서 0kcal로 보고 계산했어. 기록이 없다는 점도 함께 알려줘." if today_known is None else "")
+            )
+        return record("suggest_menus", {"max_kcal": max_kcal}, out)
 
     @tool
     def submit_decision(

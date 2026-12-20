@@ -147,8 +147,9 @@ The agent built with `create_deep_agent` calls these tools itself
    today up to the check time
 3. `get_recent_meals(days)` – individual meals (`meal_id`) used as evidence
 4. Decision – is this a repeated pattern, and does the preference call for speaking now?
-5. (only when notifying) `suggest_menus(max_kcal)` – menus the user has actually eaten that fit
-   the remaining budget and stay above the minimum threshold
+5. (only when notifying) `suggest_menus(max_kcal)` – 3 single-dish dinners with portion and weight,
+   one per slot: **a dish the user has eaten, a diet dish, and a tasty dish** (for example,
+   `다이어트 메뉴: 포케 1그릇(약 350g) 450kcal`), plus `below_floor` when one meal cannot reach the minimum threshold
 6. `submit_decision` – `notify` (review card) or `silent` (with a reason). If the wording is
    rejected, it receives `REJECTED` and resubmits.
 
@@ -165,7 +166,13 @@ The agent built with `create_deep_agent` calls these tools itself
 - Text logs: menus are split by spaces or commas (two-word menus first) and counted as one serving;
   unknown menus keep unknown kcal; the same text in the same minute is saved once
 - Wording review: rejects blaming language and strong restrictions such as fasting or forbidding food
-- Minimum-threshold review: rejects menus or suggestions that would push intake below 70% of the goal
+- Dinner menus: single dishes up to one meal's share (goal ÷ 3), no sides or drinks, nothing already eaten today.
+  One per slot (eaten before / diet / tasty, from the `style` column of `food_db.csv`), no repeats across slots,
+  picked with the date as the random seed (same day, same result; a new day, new dishes). A slot with no
+  fitting dish is left empty
+- Minimum-threshold review (the threshold is 70% of the goal, for the whole day): if one meal can fill the gap,
+  menus below it are rejected; if not (`below_floor`), menus are allowed but "eat lighter" wording is rejected,
+  and the agent suggests eating well instead
 
 **Python does not decide between notifying and staying silent.** `submit_decision` only reviews
 the wording and the minimum threshold and passes the agent's decision through unchanged
@@ -211,7 +218,7 @@ the wording and the minimum threshold and passes the agent's decision through un
 
 ```sh
 python -m calorie_buddy.demo          # Replay 5 cases with example data; records go to runs/<time>/
-python -m pytest -q                   # 42 tests (always offline, never calls an API)
+python -m pytest -q                   # 51 tests (always offline, never calls an API)
 ```
 
 Without a model setting, the app uses an **offline stub model (not a real LLM)**, so judges can
@@ -316,12 +323,12 @@ reason, and card**. Rejected drafts keep `injected: true` and the model's origin
 - [x] LangSmith tracing per case and event
 - [x] iPhone notifications through Shortcuts (`/check`)
 - [x] Text meal logging (`/log`) and checks on real logs (`case: "live"`)
-- [ ] Fix menu suggestions after heavy days (today one menu must reach the floor on its own, so
-      heavy menus can be suggested)
+- [x] Dinner menus in three slots (eaten before / diet / tasty) with portion and weight, and an "eat well" suggestion when the day is below
+      the minimum threshold (no more heavy single dishes after a light lunch)
 - [ ] Portion words and quantities in text logs (for example, `반 인분`, `2개`)
 - [ ] Photo logging with a vision model
 - [ ] Health app intake through Shortcuts (writes only after user approval)
-- [ ] Korean MFDS food nutrition database instead of 24 example entries
+- [ ] Korean MFDS food nutrition database instead of 26 example entries
 - [ ] Calendar-aware checks (for example, a dinner appointment)
 
 See the [open issues](https://github.com/mjlee0914/calorie-buddie/issues) for more.
@@ -335,7 +342,7 @@ See the [open issues](https://github.com/mjlee0914/calorie-buddie/issues) for mo
   decisions, can differ between runs.
 - No Health app or calendar integration, and no real photo recognition. Demo photos are placeholder
   bytes; their recognition results are written in the scenarios.
-- Text logging only understands menu names: no portion words or quantities, and only the 24 menus in
+- Text logging only understands menu names: no portion words or quantities, and only the 26 entries in
   `food_db.csv` get kcal (approximate example values).
 - The laptop must be on and reachable from the phone (same Wi-Fi). The connection is plain HTTP on
   the local network, protected only by a shared token. Logs are stored in a local JSON file.
@@ -363,7 +370,7 @@ calorie_buddy/
   demo.py        One-command demo
 data/            Example data (preferences, scenarios, food database, placeholder photos)
 runs/20261220-193313/  Real-model run records (openai:gpt-6-luna), one JSONL per case
-tests/           42 pytest tests
+tests/           51 pytest tests
 live/            My own meal logs from /log (gitignored)
 .env.example     Environment variables (no values)
 ```

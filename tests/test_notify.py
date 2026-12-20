@@ -21,4 +21,10 @@ def test_format_puts_message_first_and_lists_check_items():
 
 def test_menu_line_is_skipped_when_suggestion_already_names_menus():
     card = {**CARD, "suggestion": "저녁은 가볍게. 순대나 김밥도 있어."}
-    assert "메뉴:" not in notify.format_card(card)[1]
+    assert "저녁 메뉴" not in notify.format_card(card)[1]
+
+
+def test_menu_line_shows_portion_and_grams():
+    card = {**CARD, "menu_options": [
+        {"slot": "다이어트 메뉴", "name": "포케", "portion": "1그릇", "amount": "약 350g", "kcal": 450}]}
+    assert "• 다이어트 메뉴: 포케 1그릇(약 350g) 450kcal" in notify.format_card(card)[1].split("\n")
